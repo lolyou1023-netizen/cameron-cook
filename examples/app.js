@@ -18,7 +18,9 @@ const PORT = process.env.PORT || 3000;
 
 // Store for in-progress games. In production, you'd want to use a DB
 const activeGames = {};
-
+const STAFF_ROLE_ID = 1516301206094483557
+const TICKET_CATEGORY_ID = 1516301434293981236
+const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
 /**
  * Interactions endpoint URL where Discord will send HTTP requests
  * Parse request body and verifies incoming requests using discord-interactions package
@@ -26,6 +28,38 @@ const activeGames = {};
 app.post('/interactions', verifyKeyMiddleware(process.env.PUBLIC_KEY), async function (req, res) {
   // Interaction type and data
   const { type, id, data } = req.body;
+  // Handle Button Clicks
+  if (type === InteractionType.MESSAGE_COMPONENT) {
+    const { custom_id } = data;
+    const userId = req.body.member.user.id;
+    const username = req.body.member.user.username;
+    const guildId = req.body.guild_id;
+
+    if (custom_id === 'create_ticket') {
+      await fetch(`https://discord.com{guildId}/channels`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${DISCORD_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: `ticket-${username}`,
+          type: 0,
+          parent_id: TICKET_CATEGORY_ID,
+          permission_overwrites: [
+            { id: guildId, type: 0, deny: '1024' }, 
+            { id: userId, type: 1, allow: '3072' }, 
+            { id: STAFF_ROLE_ID, type: 0, allow: '3072' } 
+          ]
+        })
+      });
+
+      return res.send({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { content: 'Your ticket has been created!', flags: 64 }
+      });
+    }
+  }
 
   /**
    * Handle verification requests
@@ -33,7 +67,40 @@ app.post('/interactions', verifyKeyMiddleware(process.env.PUBLIC_KEY), async fun
   if (type === InteractionType.PING) {
     return res.send({ type: InteractionResponseType.PONG });
   }
+  /**
+   * Handle button click requests (Ticket Tool)
+   */
+  if (type === InteractionType.MESSAGE_COMPONENT) {
+    const { custom_id } = data;
+    const userId = req.body.member.user.id;
+    const username = req.body.member.user.username;
+    const guildId = req.body.guild_id;
 
+    if (custom_id === 'create_ticket') {
+      await fetch(`https://discord.com{guildId}/channels`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${DISCORD_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: `ticket-${username}`,
+          type: 0, // Text channel
+          parent_id: TICKET_CATEGORY_ID,
+          permission_overwrites: [
+            { id: guildId, type: 0, deny: '1024' }, // Hide from @everyone
+            { id: userId, type: 1, allow: '3072' }, // Show to creator
+            { id: STAFF_ROLE_ID, type: 0, allow: '3072' } // Show to staff
+          ]
+        })
+      });
+
+      return res.send({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { content: 'Your ticket has been created!', flags: 64 } // Hidden confirmation message
+      });
+    }
+  }
   /**
    * Handle slash command requests
    * See https://discord.com/developers/docs/interactions/application-commands#slash-commands
